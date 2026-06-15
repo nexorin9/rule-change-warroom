@@ -1,0 +1,54 @@
+server:
+  port: 3000
+  host: "0.0.0.0"
+  corsOrigins:
+    - "http://localhost:5173"
+    - "http://localhost:3000"
+
+database:
+  path: "./data/warroom.db"
+  timeout: 5000
+  verbose: false
+
+logging:
+  level: "info"
+  format: "json"
+
+simulation:
+  maxConcurrency: 5
+  defaultTimeout: 300000
+  progressUpdateInterval: 1000
+  ruleEvalTimeout: 5000
+
+sse:
+  maxRetry: 3
+  retryBaseDelay: 1000
+
+ruleThresholds:
+  dosageLimit:
+    warning: 0.8
+    intercept: 1.0
+  antibioticCombo:
+    intercept: 1
+  duplicateDrug:
+    daysThreshold: 7
+
+report:
+  headerTitle: "规则变更影响演练报告"
+  footerText: "本报告仅供内部使用"
+  logoPlaceholder: "[医院徽标]"
+  pageSize: "A4"
+
+departmentMapping:
+  medical_affairs: "医务科"
+  insurance: "医保办"
+  pharmacy: "药剂科"
+  info_tech: "信息科"
+
+cosignFlow:
+  roles:
+    - medical_affairs
+    - insurance
+    - pharmacy
+  requiredSignatures: 3
+  autoRemindAfterHours: 24

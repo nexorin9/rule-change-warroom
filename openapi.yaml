@@ -1,0 +1,963 @@
+openapi: 3.0.3
+info:
+  title: 规则变更多部门演练沙盘 API
+  description: |
+    面向医务科、医保办、药剂科、信息科的多角色演练引擎 API。
+    支持规则包管理、演练发起与状态跟踪、三维切片结果查询、会签流程与报告导出。
+  version: 1.0.0
+  contact:
+    name: 规则变更Warroom技术支持
+servers:
+  - url: http://localhost:3000
+    description: 本地开发服务器
+
+tags:
+  - name: 健康检查
+    description: 服务状态与监控
+  - name: 规则包
+    description: 规则包的上传、查询、版本对比与删除
+  - name: 演练
+    description: 发起演练、查询状态与结果
+  - name: 会签
+    description: 会签意见提交、签署与驳回
+  - name: 报告
+    description: HTML报告生成与导出
+  - name: 第三方集成
+    description: 预留P2规则服务调用接口
+
+paths:
+  /health:
+    get:
+      tags: [健康检查]
+      summary: 服务健康检查
+      responses:
+        '200':
+          description: 服务正常运行
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /metrics:
+    get:
+      tags: [健康检查]
+      summary: 服务监控指标
+      responses:
+        '200':
+          description: 返回模拟指标数据
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cpu:
+                    type: number
+                    format: float
+                  memory:
+                    type: number
+                    format: float
+                  disk:
+                    type: number
+                    format: float
+                  active_simulations:
+                    type: integer
+                  total_signatures:
+                    type: integer
+                  uptime_seconds:
+                    type: number
+
+  /api/v1/rules:
+    get:
+      tags: [规则包]
+      summary: 规则包列表（分页+筛选）
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, archived, all]
+      responses:
+        '200':
+          description: 规则包列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulePackageListResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags: [规则包]
+      summary: 上传并解析规则包（JSON/YAML）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 规则包文件（JSON或YAML格式）
+      responses:
+        '201':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version_id:
+                    type: string
+                  success:
+                    type: boolean
+        '400':
+          description: 请求格式错误或规则包schema无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/rules/{version_id}:
+    get:
+      tags: [规则包]
+      summary: 规则包版本详情（含与历史版本Diff）
+      parameters:
+        - name: version_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: compare_with
+          in: query
+          schema:
+            type: string
+          description: 对比的上一版本ID，若提供则返回Diff
+      responses:
+        '200':
+          description: 版本详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulePackageDetail'
+        '404':
+          description: 规则包不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [规则包]
+      summary: 删除（归档）规则包
+      parameters:
+        - name: version_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  version_id:
+                    type: string
+        '404':
+          description: 规则包不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/simulations:
+    get:
+      tags: [演练]
+      summary: 演练列表（支持status/dept_code筛选）
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, running, completed, failed]
+        - name: dept_code
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: 演练列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationListResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags: [演练]
+      summary: 发起新演练
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rule_package_id]
+              properties:
+                rule_package_id:
+                  type: string
+                  description: 规则包版本ID
+                order_data_path:
+                  type: string
+                  description: 医嘱数据文件路径（可选，默认使用样例数据）
+      responses:
+        '201':
+          description: 演练已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  run_id:
+                    type: string
+                  status:
+                    type: string
+                    enum: [pending]
+        '400':
+          description: 缺少必填字段
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 规则包不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/simulations/{run_id}:
+    get:
+      tags: [演练]
+      summary: 查询演练状态
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 演练状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Simulation'
+        '404':
+          description: 演练不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/simulations/{run_id}/result:
+    get:
+      tags: [演练]
+      summary: 获取演练结果（含三维切片数据）
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 演练结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationResult'
+        '404':
+          description: 演练不存在或结果未生成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/simulations/{run_id}/stream:
+    get:
+      tags: [演练]
+      summary: SSE演练状态实时推送
+      description: |
+        Server-Sent Events端点，实时推送演练状态变更事件。
+        事件类型：connected（连接建立）、status_changed（状态变更）、progress（进度更新）、completed（演练完成）、error（错误）。
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: SSE流建立成功
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                example: "event: status_changed\ndata: {\"run_id\":\"...\",\"status\":\"running\",\"progress\":45}\n\n"
+        '500':
+          description: 服务器内部错误
+
+  /api/v1/signatures/{run_id}:
+    get:
+      tags: [会签]
+      summary: 获取会签状态与意见列表
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 会签状态与意见列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  run_id:
+                    type: string
+                  signatures:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Signature'
+                  all_signed:
+                    type: boolean
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/signatures/{run_id}/submit:
+    post:
+      tags: [会签]
+      summary: 提交会签意见
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role, comment]
+              properties:
+                role:
+                  type: string
+                  enum: [medical_affairs, insurance, pharmacy, info_tech]
+                  description: 会签角色
+                comment:
+                  type: string
+                  description: 会签意见内容
+      responses:
+        '201':
+          description: 意见提交成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  record:
+                    $ref: '#/components/schemas/Signature'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/signatures/{run_id}/sign:
+    post:
+      tags: [会签]
+      summary: 签署（须先提交意见）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [medical_affairs, insurance, pharmacy, info_tech]
+      responses:
+        '200':
+          description: 签署成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  record:
+                    $ref: '#/components/schemas/Signature'
+        '400':
+          description: 尚未提交意见或无效角色
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/signatures/{run_id}/reject:
+    post:
+      tags: [会签]
+      summary: 驳回（须附原因）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role, reason]
+              properties:
+                role:
+                  type: string
+                  enum: [medical_affairs, insurance, pharmacy, info_tech]
+                reason:
+                  type: string
+                  description: 驳回原因
+      responses:
+        '200':
+          description: 驳回成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  record:
+                    $ref: '#/components/schemas/Signature'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/signatures/{run_id}/history:
+    get:
+      tags: [会签]
+      summary: 会签历史查询
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 会签历史记录
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  run_id:
+                    type: string
+                  history:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditLogEntry'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/reports/{run_id}:
+    get:
+      tags: [报告]
+      summary: 获取演练报告HTML
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: HTML报告
+          content:
+            text/html:
+              schema:
+                type: string
+        '500':
+          description: 服务器内部错误
+
+  /api/v1/reports/{run_id}/export:
+    get:
+      tags: [报告]
+      summary: 导出演练报告HTML文件
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: HTML文件下载
+          content:
+            text/html:
+              schema:
+                type: string
+              headers:
+                Content-Disposition:
+                  schema:
+                    type: string
+                    example: attachment; filename="simulation-report-<run_id>.html"
+        '500':
+          description: 服务器内部错误
+
+  /api/v1/rule-service/call:
+    post:
+      tags: [第三方集成]
+      summary: 预留P2规则服务调用接口（仅日志stub）
+      description: |
+        预留扩展接口，用于对接院内P2级规则服务（正式环境需实现真实调用逻辑）。
+        当前为stub实现，仅记录调用参数到日志，不发送实际请求。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  description: 调用动作类型
+                payload:
+                  type: object
+                  description: 调用参数
+      responses:
+        '200':
+          description: stub响应（实际仅记录日志）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stub:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: P2 rule-service call stub — implement with real endpoint
+                  received_action:
+                    type: string
+                  received_payload:
+                    type: object
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          description: 错误码
+          example: NOT_FOUND
+        message:
+          type: string
+          description: 错误信息
+          example: Rule package xxx not found
+        details:
+          type: object
+          description: 详细错误信息（可选）
+      required: [code, message]
+
+    RulePackageListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/RulePackageSummary'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+
+    RulePackageSummary:
+      type: object
+      properties:
+        version_id:
+          type: string
+        policy_ref:
+          type: string
+        uploaded_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [active, archived]
+
+    RulePackageDetail:
+      type: object
+      properties:
+        version_id:
+          type: string
+        policy_ref:
+          type: string
+        uploaded_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [active, archived]
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleItem'
+        diff_previous:
+          $ref: '#/components/schemas/RuleDiff'
+        diff_markdown:
+          type: string
+          description: Markdown格式的Diff表格
+
+    RuleItem:
+      type: object
+      properties:
+        rule_id:
+          type: string
+        name:
+          type: string
+        condition:
+          type: string
+        action:
+          type: string
+          enum: [intercept, warn, log, refer]
+        priority:
+          type: integer
+
+    RuleDiff:
+      type: object
+      properties:
+        added:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleItem'
+        removed:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleItem'
+        modified:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleModification'
+
+    RuleModification:
+      type: object
+      properties:
+        rule_id:
+          type: string
+        before:
+          $ref: '#/components/schemas/RuleItem'
+        after:
+          $ref: '#/components/schemas/RuleItem'
+
+    Simulation:
+      type: object
+      properties:
+        run_id:
+          type: string
+        rule_package_id:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, completed, failed]
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+        progress:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+
+    SimulationListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Simulation'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+
+    SimulationResult:
+      type: object
+      properties:
+        run_id:
+          type: string
+        status:
+          type: string
+          enum: [completed, failed]
+        summary:
+          $ref: '#/components/schemas/SimulationSummary'
+        cross_cut:
+          $ref: '#/components/schemas/CrossCutData'
+        intercept_details:
+          type: array
+          items:
+            $ref: '#/components/schemas/InterceptDetail'
+
+    SimulationSummary:
+      type: object
+      properties:
+        total_orders:
+          type: integer
+        intercepted:
+          type: integer
+        warned:
+          type: integer
+        passed:
+          type: integer
+        dept_breakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeptInterceptStat'
+        self_pay_items:
+          type: array
+          items:
+            type: object
+            properties:
+              item:
+                type: string
+              count:
+                type: integer
+              estimated_cost:
+                type: number
+
+    DeptInterceptStat:
+      type: object
+      properties:
+        dept_code:
+          type: string
+        dept_name:
+          type: string
+        intercept_count:
+          type: integer
+        warn_count:
+          type: integer
+        total_orders:
+          type: integer
+
+    CrossCutData:
+      type: object
+      description: 三维交叉数据（科室×时间×规则），稀疏矩阵格式
+      properties:
+        dimensions:
+          type: object
+          properties:
+            depts:
+              type: array
+              items:
+                type: string
+            time_points:
+              type: array
+              items:
+                type: string
+            rules:
+              type: array
+              items:
+                type: string
+        sparse_data:
+          type: array
+          items:
+            type: object
+            properties:
+              dept:
+                type: string
+              time:
+                type: string
+              rule:
+                type: string
+              count:
+                type: integer
+
+    InterceptDetail:
+      type: object
+      properties:
+        order_id:
+          type: string
+        dept_code:
+          type: string
+        drug_name:
+          type: string
+        rule_id:
+          type: string
+        action:
+          type: string
+        reason:
+          type: string
+
+    Signature:
+      type: object
+      properties:
+        id:
+          type: integer
+        run_id:
+          type: string
+        role:
+          type: string
+          enum: [medical_affairs, insurance, pharmacy, info_tech]
+        status:
+          type: string
+          enum: [pending, commented, signed, rejected]
+        comment:
+          type: string
+        reason:
+          type: string
+        signed_at:
+          type: string
+          format: date-time
+
+    AuditLogEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        run_id:
+          type: string
+        action:
+          type: string
+          enum: [comment_submitted, signed, rejected]
+        actor:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        details:
+          type: object
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer

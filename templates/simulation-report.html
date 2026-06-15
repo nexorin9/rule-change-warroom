@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>规则变更演练报告 {{runId}}</title>
+  <style>
+    /* ===== 全局基础 ===== */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "PingFang SC", "Microsoft YaHei", "SimHei", Arial, sans-serif;
+      font-size: 14px;
+      color: #1a1a1a;
+      background: #fff;
+    }
+
+    /* ===== 打印样式 ===== */
+    @media print {
+      @page {
+        size: A4;
+        margin: 20mm 15mm 25mm 15mm;
+      }
+      thead { display: table-header-group; }
+      .no-print { display: none !important; }
+      body { font-size: 12px; }
+      .page-break { page-break-before: always; }
+      /* 签名栏固定在每页底部 */
+      .signature-block {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+      }
+    }
+
+    /* ===== 报告外壳 ===== */
+    .report-wrapper {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 20px 24px;
+    }
+
+    /* ===== 院徽区 ===== */
+    .hospital-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 2px solid #1a4a8a;
+      padding-bottom: 12px;
+      margin-bottom: 20px;
+    }
+    .hospital-logo {
+      width: 52px;
+      height: 52px;
+      background: #1a4a8a;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-align: center;
+    }
+    .hospital-title { flex: 1; }
+    .hospital-title h1 {
+      font-size: 20px;
+      color: #1a4a8a;
+      margin-bottom: 4px;
+    }
+    .hospital-title p { font-size: 12px; color: #666; }
+    .report-meta {
+      text-align: right;
+      font-size: 12px;
+      color: #666;
+      line-height: 1.8;
+    }
+
+    /* ===== 报告标题 ===== */
+    .report-title {
+      text-align: center;
+      margin: 20px 0 24px;
+    }
+    .report-title h2 {
+      font-size: 22px;
+      color: #1a4a8a;
+      border-bottom: 2px solid #1a4a8a;
+      display: inline-block;
+      padding-bottom: 6px;
+    }
+
+    /* ===== 信息卡 ===== */
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .info-card {
+      border: 1px solid #d0daf0;
+      border-radius: 6px;
+      padding: 12px 14px;
+      background: #f5f7fc;
+    }
+    .info-card .label { font-size: 12px; color: #666; margin-bottom: 4px; }
+    .info-card .value { font-size: 18px; font-weight: 700; color: #1a4a8a; }
+    .info-card.highlight { background: #e8f0fb; border-color: #1a4a8a; }
+    .info-card.highlight .value { color: #c0392b; }
+
+    /* ===== 摘要区块 ===== */
+    .section { margin-bottom: 24px; }
+    .section h3 {
+      font-size: 15px;
+      color: #1a4a8a;
+      border-left: 4px solid #1a4a8a;
+      padding-left: 8px;
+      margin-bottom: 12px;
+    }
+
+    /* ===== 表格 ===== */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    thead th {
+      background: #1a4a8a;
+      color: #fff;
+      padding: 8px 10px;
+      text-align: left;
+      font-weight: 600;
+    }
+    tbody tr:nth-child(even) { background: #f5f7fc; }
+    tbody tr:hover { background: #e8f0fb; }
+    td { padding: 7px 10px; border-bottom: 1px solid #e0e6f0; }
+
+    /* 状态徽章 */
+    .status-signed  { color: #27ae60; font-weight: 700; }
+    .status-pending  { color: #e67e22; font-weight: 700; }
+    .status-rejected { color: #c0392b; font-weight: 700; }
+
+    /* ===== 签名栏 ===== */
+    .signature-block {
+      border-top: 2px solid #1a4a8a;
+      padding-top: 12px;
+      margin-top: 28px;
+    }
+    .signature-block h3 { margin-bottom: 10px; }
+    .signature-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0;
+      border: 1px solid #d0daf0;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .sig-cell {
+      padding: 12px 14px;
+      border-right: 1px solid #d0daf0;
+      min-height: 80px;
+    }
+    .sig-cell:last-child { border-right: none; }
+    .sig-cell .role { font-size: 12px; color: #666; margin-bottom: 4px; }
+    .sig-cell .status { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+    .sig-cell .comment { font-size: 12px; color: #444; font-style: italic; }
+    .sig-cell .date { font-size: 11px; color: #888; margin-top: 4px; }
+    .sig-line { height: 1px; background: #d0daf0; margin-top: 28px; }
+
+    /* ===== 页脚 ===== */
+    .report-footer {
+      text-align: center;
+      font-size: 11px;
+      color: #999;
+      margin-top: 24px;
+      padding-top: 8px;
+      border-top: 1px solid #eee;
+    }
+
+    /* ===== 自费项目特殊样式 ===== */
+    .self-pay-note {
+      font-size: 12px;
+      color: #c0392b;
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+<div class="report-wrapper">
+
+  <!-- 院徽区 -->
+  <div class="hospital-header">
+    <div class="hospital-logo">院徽<br>占位</div>
+    <div class="hospital-title">
+      <h1>规则变更演练报告</h1>
+      <p>医务科 &bull; 医保办 &bull; 药剂科 &bull; 信息科 联合演练</p>
+    </div>
+    <div class="report-meta">
+      演练ID：{{runId}}<br>
+      状态：{{status}}<br>
+      生成时间：{{createdAt}}
+    </div>
+  </div>
+
+  <!-- 报告标题 -->
+  <div class="report-title">
+    <h2>规则变更演练报告</h2>
+  </div>
+
+  <!-- 基本信息卡片 -->
+  <div class="info-grid">
+    <div class="info-card">
+      <div class="label">规则包名称</div>
+      <div class="value">{{rulePackageName}}</div>
+    </div>
+    <div class="info-card">
+      <div class="label">规则包版本</div>
+      <div class="value">{{rulePackageVersion}}</div>
+    </div>
+    <div class="info-card highlight">
+      <div class="label">总医嘱数</div>
+      <div class="value">{{summary.totalOrders}}</div>
+    </div>
+    <div class="info-card highlight">
+      <div class="label">拦截率</div>
+      <div class="value">{{summary.interceptRate}}</div>
+    </div>
+  </div>
+
+  <div class="info-grid">
+    <div class="info-card">
+      <div class="label">已拦截</div>
+      <div class="value">{{summary.intercepted}}</div>
+    </div>
+    <div class="info-card">
+      <div class="label">警告</div>
+      <div class="value">{{summary.warned}}</div>
+    </div>
+    <div class="info-card">
+      <div class="label">通过</div>
+      <div class="value">{{summary.passed}}</div>
+    </div>
+    <div class="info-card">
+      <div class="label">演练状态</div>
+      <div class="value">{{status}}</div>
+    </div>
+  </div>
+
+  <!-- 费用影响 -->
+  <div class="section">
+    <h3>费用影响估算</h3>
+    <div class="info-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 12px;">
+      <div class="info-card highlight">
+        <div class="label">自费项目新增（¥）</div>
+        <div class="value">¥{{feeImpact.selfPayIncrease}}</div>
+      </div>
+      <div class="info-card highlight">
+        <div class="label">新增收费项目（¥）</div>
+        <div class="value">¥{{feeImpact.newChargeIncrease}}</div>
+      </div>
+      <div class="info-card">
+        <div class="label">自费项目数</div>
+        <div class="value">{{selfPayItems.length}}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 科室拦截明细 -->
+  <div class="section">
+    <h3>科室拦截明细</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>科室代码</th>
+          <th>科室名称</th>
+          <th>拦截数</th>
+          <th>警告数</th>
+          <th>总医嘱数</th>
+          <th>拦截率</th>
+        </tr>
+      </thead>
+      <tbody>{{deptBreakdown}}</tbody>
+    </table>
+  </div>
+
+  <!-- 规则拦截明细 -->
+  <div class="section">
+    <h3>规则拦截明细</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>规则ID</th>
+          <th>规则名称</th>
+          <th>拦截数</th>
+          <th>拦截率</th>
+        </tr>
+      </thead>
+      <tbody>{{ruleBreakdown}}</tbody>
+    </table>
+  </div>
+
+  <!-- 自费项目明细 -->
+  <div class="section">
+    <h3>自费项目清单</h3>
+    <p class="self-pay-note">以下项目为新增自费，演练通过后需向患者另行说明并签署自费知情同意书。</p>
+    <table>
+      <thead>
+        <tr>
+          <th>项目名称</th>
+          <th>发生次数</th>
+          <th>单价（元）</th>
+        </tr>
+      </thead>
+      <tbody>{{selfPayItems}}</tbody>
+    </table>
+  </div>
+
+  <!-- 签名栏 -->
+  <div class="signature-block">
+    <h3>会签记录</h3>
+    <div class="signature-grid">{{signatures}}</div>
+    <div class="sig-line"></div>
+  </div>
+
+  <!-- 页脚 -->
+  <div class="report-footer">
+    本报告由规则变更演练沙盘自动生成 · 仅供内部学习与演练使用 · 脱敏数据不代表真实患者信息
+  </div>
+</div>
+</body>
+</html>
